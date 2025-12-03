@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>局域网聊天室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
+    <!-- Socket.IO -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <!-- jQuery CDN -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#A7C7E7',
+                        secondary: '#F5F5DC',
+                        accent: '#FFDAB9',
+                        dark: '#4A4A4A',
+                        light: '#F9F9F9',
+                        success: '#90EE90',
+                        warning: '#FFA500',
+                        danger: '#FF6347'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    },
+                    spacing: {
+                        '18': '4.5rem',
+                        '22': '5.5rem',
+                        '26': '6.5rem',
+                        '30': '7.5rem'
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 20px rgba(0, 0, 0, 0.05)',
+                        'hover': '0 8px 30px rgba(0, 0, 0, 0.12)'
+                    }
+                }
+            }
+        };
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto { content-visibility: auto; }
+            /* Removed scrollbar-hide to allow scrolling visibility */
+            .bg-wave {
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%23A7C7E7' fill-opacity='0.1' d='M0,192L48,181.3C96,171,192,149,288,149.3C384,149,480,171,576,181.3C672,192,768,192,864,181.3C960,171,1056,149,1152,133.3C1248,117,1344,107,1392,101.3L1440,96L1440,320L1392,320C1344,320,1248,320,1152,320C1056,320,960,320,864,320C768,320,672,320,576,320C480,320,384,320,288,320C192,320,96,320,48,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
+                background-repeat: no-repeat;
+                background-position: bottom;
+                background-size: cover;
+            }
+            .text-shadow { text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); }
+            .transition-all-300 { transition: all 0.3s ease; }
+        }
+    </style>
+</head>
+<body class="bg-secondary bg-wave min-h-screen font-sans text-dark overflow-hidden flex flex-col">
+    <div class="flex flex-col md:flex-row h-screen">
+        <!-- Sidebar -->
+        <aside class="w-full md:w-64 bg-white shadow-soft z-10 flex flex-col transition-all duration-300 ease-in-out" id="sidebar">
+            <div class="p-4 border-b border-gray-100 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white">
+                        <i class="fas fa-comments text-xl"></i>
+                    </div>
+                    <h1 class="text-xl font-bold text-dark">局域网聊天室</h1>
+                </div>
+                <button class="md:hidden text-gray-500 hover:text-primary transition-colors" id="toggle-sidebar">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+            </div>
+            
+            <div class="p-3 border-b border-gray-100">
+                <div class="relative">
+                    <input class="w-full py-2 pl-10 pr-4 rounded-full bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all" placeholder="搜索联系人..." type="text"/>
+                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                </div>
+            </div>
+
+            <div class="flex border-b border-gray-100">
+                <button class="flex-1 py-3 text-primary border-b-2 border-primary font-medium"><i class="fas fa-comment-alt mr-2"></i>聊天</button>
+                <button class="flex-1 py-3 text-gray-500 hover:text-primary transition-colors"><i class="fas fa-user-friends mr-2"></i>联系人</button>
+                <button class="flex-1 py-3 text-gray-500 hover:text-primary transition-colors"><i class="fas fa-phone-alt mr-2"></i>通话</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto" id="sidebar-list">
+                <div class="p-2">
+                    <h3 class="text-xs uppercase text-gray-400 font-semibold px-3 mb-2">活跃聊天</h3>
+                    <div class="chat-item selected flex items-center p-3 rounded-lg bg-primary/10 cursor-pointer transition-all-300 hover:bg-primary/20" data-chat-id="default_room">
+                        <div class="relative">
+                            <div class="w-12 h-12 rounded-full bg-primary flex items-center justify-center text-white text-xl">
+                                <i class="fas fa-users"></i>
+                            </div>
+                        </div>
+                        <div class="ml-3 flex-1 min-w-0">
+                            <div class="flex justify-between items-center">
+                                <h4 class="font-medium text-dark truncate">公共聊天室</h4>
+                                <span class="text-xs text-gray-500">刚刚</span>
+                            </div>
+                            <div class="flex items-center mt-1">
+                                <p class="text-sm text-gray-700 truncate max-w-[160px]">点击开始聊天...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-3 border-t border-gray-100">
+                <div class="flex items-center">
+                    <div class="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div class="ml-3 flex-1 min-w-0">
+                        <h4 class="font-medium text-dark truncate" id="current-nickname">{{ nickname }}</h4>
+                        <p class="text-xs text-gray-500 truncate">在线</p>
+                    </div>
+                    <div class="flex space-x-3">
+                        <button class="text-gray-500 hover:text-primary transition-colors"><i class="fas fa-cog"></i></button>
+                        <a href="/logout" class="text-gray-500 hover:text-danger transition-colors"><i class="fas fa-sign-out-alt"></i></a>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Chat Area -->
+        <main class="flex-1 flex flex-col bg-light relative overflow-hidden">
+            <div class="h-16 border-b border-gray-100 bg-white flex items-center justify-between px-4 shadow-sm z-10">
+                <div class="flex items-center">
+                    <button class="md:hidden mr-2 text-gray-500 hover:text-primary transition-colors" id="show-sidebar">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                    <div class="relative">
+                        <div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <span class="absolute bottom-0 right-0 w-3 h-3 bg-success rounded-full border-2 border-white"></span>
+                    </div>
+                    <div class="ml-3 hidden sm:block">
+                        <h3 class="font-medium text-dark">公共聊天室</h3>
+                        <p class="text-xs text-gray-500">在线</p>
+                    </div>
+                </div>
+                <div class="flex space-x-3">
+                    <button class="text-gray-500 hover:text-primary transition-colors" onclick="alert('正在建设中...')"><i class="fas fa-history"></i></button>
+                    <button class="text-gray-500 hover:text-primary transition-colors"><i class="fas fa-search"></i></button>
+                    <button class="text-gray-500 hover:text-primary transition-colors"><i class="fas fa-phone-alt"></i></button>
+                    <button class="text-gray-500 hover:text-primary transition-colors"><i class="fas fa-video"></i></button>
+                    <button class="text-gray-500 hover:text-primary transition-colors"><i class="fas fa-ellipsis-v"></i></button>
+                </div>
+            </div>
+
+            <!-- Messages Container -->
+            <div class="flex-1 overflow-y-auto p-4 space-y-4" id="message-container">
+                <!-- Messages will be injected here -->
+                <div class="flex justify-center">
+                    <span class="px-3 py-1 bg-gray-200/50 text-xs rounded-full text-gray-500">今天</span>
+                </div>
+            </div>
+
+            <!-- Input Area -->
+            <div class="p-3 border-t border-gray-100 bg-white">
+                <div class="flex items-center mb-2 text-gray-500 relative">
+                    <!-- Emoji Button & Picker -->
+                    <div class="relative">
+                        <button id="emoji-btn" class="p-2 hover:text-primary transition-colors">
+                            <i class="far fa-smile text-xl"></i>
+                        </button>
+                        <!-- Emoji Picker Panel -->
+                        <div id="emoji-picker" class="hidden absolute bottom-full left-0 mb-2 w-64 bg-white border border-gray-200 rounded-lg shadow-xl p-2 grid grid-cols-6 gap-1 z-50 h-48 overflow-y-auto">
+                            <!-- Emojis will be injected here -->
+                        </div>
+                    </div>
+
+                    <div class="flex-1"></div>
+                    
+                    <!-- Mentions -->
+                    <button class="p-2 hover:text-primary transition-colors text-xs font-medium" onclick="insertText('@成小理 ')">@成小理</button>
+                    <button class="p-2 hover:text-primary transition-colors text-xs font-medium" onclick="insertText('@天气 ')">@天气</button>
+                    <button class="p-2 hover:text-primary transition-colors text-xs font-medium" onclick="insertText('@电影 ')">@电影</button>
+                    <button class="p-2 hover:text-primary transition-colors text-xs font-medium" onclick="insertText('@音乐 ')">@音乐</button>
+                    <button class="p-2 hover:text-primary transition-colors text-xs font-medium" onclick="insertText('@新闻 ')">@新闻</button>
+                </div>
+                <div class="flex items-end">
+                    <textarea class="flex-1 border border-gray-200 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none transition-all" id="message-input" placeholder="输入消息..." rows="2"></textarea>
+                    <button class="ml-3 bg-primary text-white rounded-full p-3 hover:bg-primary/90 transition-colors shadow-md hover:shadow-lg" id="send-message">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const socket = io();
+        const nickname = "{{ nickname }}";
+        const room = "default_room";
+        const messageContainer = document.getElementById('message-container');
+        const messageInput = document.getElementById('message-input');
+        const sendButton = document.getElementById('send-message');
+
+        socket.on('connect', function() {
+            console.log('Connected');
+            socket.emit('join', {username: nickname, room: room});
+        });
+
+        socket.on('status', function(data) {
+            const div = document.createElement('div');
+            div.className = 'flex justify-center';
+            div.innerHTML = `<span class="px-3 py-1 bg-gray-200/50 text-xs rounded-full text-gray-500">${data.msg}</span>`;
+            messageContainer.appendChild(div);
+            scrollToBottom();
+        });
+
+        socket.on('receive_message', function(data) {
+            const isMe = data.username === nickname;
+            const div = document.createElement('div');
+            
+            if (data.type === 'bot') {
+                 div.className = 'flex justify-center my-2';
+                 div.innerHTML = `<span class="px-3 py-1 bg-blue-100 text-xs rounded-full text-blue-500"><i class="fas fa-robot mr-1"></i> ${data.message}</span>`;
+            } else if (data.type === 'video_embed') {
+                // Specific layout for video embeds
+                div.className = 'flex items-end';
+                const avatarHtml = `<div class="w-8 h-8 rounded-full bg-pink-500 flex items-center justify-center text-white text-xs border border-white shadow-sm"><i class="fas fa-film"></i></div>`;
+                
+                const contentHtml = `
+                    <div class="ml-2 max-w-[85%]">
+                         <p class="text-xs text-gray-500 mb-1 ml-1">${data.username}</p>
+                        <div class="bg-black rounded-lg shadow-soft overflow-hidden border border-gray-800" style="width: 400px; max-width: 100%;">
+                            ${data.message}
+                        </div>
+                        <span class="text-xs text-gray-400 ml-2 mt-1 block">
+                            ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        </span>
+                    </div>
+                `;
+                div.innerHTML = avatarHtml + contentHtml;
+
+            } else if (data.type === 'music_card') {
+                 // Music Card Layout
+                 div.className = 'flex items-end';
+                 const avatarHtml = `<div class="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center text-white text-xs border border-white shadow-sm"><i class="fas fa-music"></i></div>`;
+                 
+                 const music = data.message;
+                 const contentHtml = `
+                    <div class="ml-2 max-w-[85%]">
+                         <p class="text-xs text-gray-500 mb-1 ml-1">${data.username}</p>
+                        <div class="bg-white rounded-lg shadow-soft overflow-hidden border border-gray-100 w-64">
+                            <div class="relative h-48 bg-gray-100">
+                                <img src="${music.image || 'https://via.placeholder.com/300?text=Music'}" class="w-full h-full object-cover" alt="Cover">
+                                <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-black/70 to-transparent p-3">
+                                    <h3 class="text-white font-bold truncate">${music.name || '未知歌曲'}</h3>
+                                    <p class="text-gray-200 text-xs truncate">${music.singer || '未知歌手'}</p>
+                                </div>
+                            </div>
+                            <div class="p-3 bg-white">
+                                ${music.url ? 
+                                    `<audio controls class="w-full h-8">
+                                        <source src="${music.url}" type="audio/mp3">
+                                        您的浏览器不支持音频播放。
+                                    </audio>` : 
+                                    `<p class="text-xs text-gray-400 text-center py-2">暂无试听资源</p>`
+                                }
+                            </div>
+                        </div>
+                        <span class="text-xs text-gray-400 ml-2 mt-1 block">
+                            ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        </span>
+                    </div>
+                 `;
+                 div.innerHTML = avatarHtml + contentHtml;
+
+            } else if (data.type === 'weather_card') {
+                // Weather Card Layout
+                div.className = 'flex items-end';
+                const avatarHtml = `<div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs border border-white shadow-sm"><i class="fas fa-cloud-sun"></i></div>`;
+                
+                const weather = data.message;
+                const contentHtml = `
+                    <div class="ml-2 max-w-[85%]">
+                        <p class="text-xs text-gray-500 mb-1 ml-1">${data.username}</p>
+                        <div class="bg-gradient-to-br from-blue-400 to-blue-600 rounded-lg shadow-soft overflow-hidden border border-blue-300 w-64 text-white p-4 relative">
+                            <div class="absolute top-2 right-2 opacity-20 text-6xl">
+                                <i class="fas fa-cloud"></i>
+                            </div>
+                            <div class="relative z-10">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <h3 class="text-xl font-bold">${weather.city}</h3>
+                                        <p class="text-blue-100 text-xs">${weather.update_time || '刚刚更新'}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="text-3xl font-bold">${weather.temp}°C</span>
+                                    </div>
+                                </div>
+                                <div class="mt-4 flex items-center justify-between">
+                                    <div class="flex items-center">
+                                        <i class="fas fa-cloud-sun mr-2"></i>
+                                        <span class="font-medium">${weather.type}</span>
+                                    </div>
+                                </div>
+                                <div class="mt-3 grid grid-cols-2 gap-2 text-xs text-blue-100 border-t border-white/20 pt-3">
+                                    <div class="flex items-center">
+                                        <i class="fas fa-tint mr-1.5 opacity-70"></i>
+                                        <span>湿度 ${weather.humidity}%</span>
+                                    </div>
+                                    <div class="flex items-center">
+                                        <i class="fas fa-wind mr-1.5 opacity-70"></i>
+                                        <span>${weather.wind}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="text-xs text-gray-400 ml-2 mt-1 block">
+                            ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        </span>
+                    </div>
+                `;
+                div.innerHTML = avatarHtml + contentHtml;
+
+            } else if (data.type === 'news_card') {
+                div.className = 'flex items-end';
+                const avatarHtml = `<div class="w-8 h-8 rounded-full bg-red-500 flex items-center justify-center text-white text-xs border border-white shadow-sm"><i class="fas fa-newspaper"></i></div>`;
+                const newsList = data.message;
+                
+                let newsItemsHtml = '';
+                newsList.slice(0, 5).forEach((item, index) => {
+                    newsItemsHtml += `
+                        <div class="mb-3 pb-3 border-b border-gray-100 last:border-0 last:mb-0 last:pb-0">
+                            <a href="${item.url}" target="_blank" class="font-bold text-gray-800 hover:text-red-600 text-sm block mb-1 transition-colors line-clamp-2">${item.title}</a>
+                            <div class="flex justify-between items-center text-xs text-gray-400">
+                                <span>${item.time ? (item.time.split(' ')[1] || item.time) : '刚刚'}</span>
+                                ${index === 0 ? '<span class="bg-red-100 text-red-600 px-1.5 py-0.5 rounded text-[10px]">最新</span>' : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+
+                const contentHtml = `
+                    <div class="ml-2 max-w-[85%]">
+                        <p class="text-xs text-gray-500 mb-1 ml-1">${data.username}</p>
+                        <div class="bg-white rounded-lg shadow-md overflow-hidden border border-red-100 w-72">
+                            <div class="bg-gradient-to-r from-red-500 to-pink-600 px-4 py-2 text-white flex justify-between items-center">
+                                <span class="font-bold"><i class="far fa-newspaper mr-2"></i>今日热点</span>
+                                <span class="text-xs opacity-80">${new Date().toLocaleDateString()}</span>
+                            </div>
+                            <div class="p-4">
+                                ${newsItemsHtml}
+                            </div>
+                            <div class="bg-gray-50 px-4 py-2 text-center border-t border-gray-100">
+                                 <span class="text-xs text-gray-400">数据来源: 央视网</span>
+                            </div>
+                        </div>
+                        <span class="text-xs text-gray-400 ml-2 mt-1 block">
+                            ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        </span>
+                    </div>
+                `;
+                div.innerHTML = avatarHtml + contentHtml;
+
+            } else {
+                div.className = isMe ? 'flex items-end justify-end' : 'flex items-end';
+                
+                const avatarHtml = `<div class="w-8 h-8 rounded-full bg-${isMe ? 'accent' : 'primary'} flex items-center justify-center text-white text-xs border border-white shadow-sm">${data.username.substring(0,1)}</div>`;
+                
+                const contentHtml = `
+                    <div class="${isMe ? 'mr-2' : 'ml-2'} max-w-[70%]">
+                         ${!isMe ? `<p class="text-xs text-gray-500 mb-1 ml-1">${data.username}</p>` : ''}
+                        <div class="${isMe ? 'bg-primary text-white rounded-t-lg rounded-bl-lg' : 'bg-white rounded-t-lg rounded-br-lg'} shadow-soft p-3">
+                            <p class="text-sm break-all">${data.message}</p>
+                        </div>
+                        <span class="text-xs text-gray-400 ${isMe ? 'mr-2 text-right' : 'ml-2'} mt-1 block">
+                            ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        </span>
+                    </div>
+                `;
+
+                div.innerHTML = isMe ? (contentHtml + avatarHtml) : (avatarHtml + contentHtml);
+            }
+
+            messageContainer.appendChild(div);
+            scrollToBottom();
+        });
+
+        // Streaming Bot Logic
+        const activeBotMessages = {};
+
+        socket.on('bot_stream_start', function(data) {
+            const div = document.createElement('div');
+            div.className = 'flex items-end';
+            
+            // Distinct avatar for AI
+            const avatarHtml = `<div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white text-xs border border-white shadow-sm"><i class="fas fa-robot"></i></div>`;
+            
+            const contentHtml = `
+                <div class="ml-2 max-w-[70%]">
+                     <p class="text-xs text-gray-500 mb-1 ml-1">${data.username}</p>
+                    <div class="bg-white rounded-t-lg rounded-br-lg shadow-soft p-3 border border-purple-100">
+                        <p class="text-sm break-all bot-content whitespace-pre-wrap"></p>
+                    </div>
+                    <span class="text-xs text-gray-400 ml-2 mt-1 block">
+                        ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                    </span>
+                </div>
+            `;
+            
+            div.innerHTML = avatarHtml + contentHtml;
+            messageContainer.appendChild(div);
+            scrollToBottom();
+            
+            // Store reference
+            const contentP = div.querySelector('.bot-content');
+            activeBotMessages[data.message_id] = contentP;
+        });
+
+        socket.on('bot_stream_chunk', function(data) {
+            const contentP = activeBotMessages[data.message_id];
+            if (contentP) {
+                contentP.textContent += data.chunk;
+                messageContainer.scrollTop = messageContainer.scrollHeight;
+            }
+        });
+
+        socket.on('bot_stream_end', function(data) {
+            delete activeBotMessages[data.message_id];
+        });
+
+        function sendMessage() {
+            const msg = messageInput.value.trim();
+            if (msg) {
+                socket.emit('send_message', {
+                    message: msg,
+                    room: room,
+                    timestamp: new Date().toISOString()
+                });
+                messageInput.value = '';
+            }
+        }
+
+        sendButton.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        function insertEmoji(emoji) {
+            messageInput.value += emoji;
+            messageInput.focus();
+            document.getElementById('emoji-picker').classList.add('hidden');
+        }
+
+        function insertText(text) {
+            messageInput.value += text;
+            messageInput.focus();
+        }
+
+        function scrollToBottom() {
+            messageContainer.scrollTop = messageContainer.scrollHeight;
+        }
+
+        // Emoji Picker Logic
+        document.addEventListener('DOMContentLoaded', function() {
+            const emojis = ['😀','😃','😄','😁','😆','😅','🤣','😂','🙂','🙃','😉','😊','😇','🥰','😍','🤩','😘','😗','😚','😙','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🤐','🤨','😐','😑','😶','😏','😒','🙄','😬','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕','🤢','🤮','🤧','🥵','🥶','🥴','😵','🤯','🤠','🥳','😎','🤓','🧐','😕','😟','🙁','☹️','😮','😯','😲','😳','🥺','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','🥱','😤','😡','😠','🤬','😈','👿','💀','☠️','💩','🤡','👹','👺','👻','👽','👾','🤖','😺','😸','😹','😻','😼','😽','🙀','😿','😾'];
+            const emojiPicker = document.getElementById('emoji-picker');
+            const emojiBtn = document.getElementById('emoji-btn');
+
+            if (emojiPicker && emojiBtn) {
+                // Populate emojis
+                emojis.forEach(emoji => {
+                    const btn = document.createElement('button');
+                    btn.className = 'hover:bg-gray-100 p-1 rounded text-lg transition-colors flex items-center justify-center h-8 w-8';
+                    btn.textContent = emoji;
+                    btn.onclick = (e) => {
+                        e.stopPropagation(); // Prevent closing immediately
+                        insertEmoji(emoji);
+                    };
+                    emojiPicker.appendChild(btn);
+                });
+
+                // Toggle picker
+                emojiBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    emojiPicker.classList.toggle('hidden');
+                });
+
+                // Close on outside click
+                document.addEventListener('click', (e) => {
+                    if (!emojiPicker.contains(e.target) && !emojiBtn.contains(e.target)) {
+                        emojiPicker.classList.add('hidden');
+                    }
+                });
+            }
+        });
+
+        // Sidebar Logic
+        document.addEventListener('DOMContentLoaded', function () {
+            var sidebar = document.getElementById('sidebar');
+            var toggleSidebarBtn = document.getElementById('toggle-sidebar');
+            var showSidebarBtn = document.getElementById('show-sidebar');
+            
+            if(toggleSidebarBtn) {
+                toggleSidebarBtn.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    sidebar.classList.add('hidden'); 
+                    sidebar.classList.remove('flex');
+                });
+            }
+            
+            if(showSidebarBtn) {
+                showSidebarBtn.addEventListener('click', function () {
+                    sidebar.classList.remove('-translate-x-full');
+                    sidebar.classList.remove('hidden');
+                    sidebar.classList.add('flex');
+                });
+            }
+        });
+    </script>
+</body>
+</html>
